@@ -30,8 +30,8 @@ export default function ModalDetalleOT({ ot, onClose, onCambioEstado }) {
   const [descargandoPlanilla, setDescargandoPlanilla] = useState(false)
   const siguienteEstado = ESTADOS_SIGUIENTES[ot.estado]
 
-  const { mutate: avanzar, isPending: avanzando } = useMutation({
-    mutationFn: () => cambiarEstado(ot.id, siguienteEstado),
+  const { mutate: guardarEstado, isPending: guardandoEstado, isError: errorEstado } = useMutation({
+    mutationFn: (nuevoEstado) => cambiarEstado(ot.id, nuevoEstado),
     onSuccess: onCambioEstado,
   })
 
@@ -284,12 +284,25 @@ export default function ModalDetalleOT({ ot, onClose, onCambioEstado }) {
         </div>
 
         {siguienteEstado && (
-          <div className="p-6 border-t border-gray-200 dark:border-slate-700">
-            <button onClick={() => avanzar()} disabled={avanzando}
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">
-              <ChevronRight size={16} />
-              {LABELS[ot.estado]}
-            </button>
+          <div className="p-6 border-t border-gray-200 dark:border-slate-700 space-y-2">
+            {errorEstado && (
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                No se pudo cambiar el estado de la orden. Intenta de nuevo.
+              </p>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2">
+              {ot.estado === 'EN_REPARACION' && (
+                <button type="button" onClick={() => guardarEstado('ESPERANDO_REPUESTO')} disabled={guardandoEstado}
+                  className="flex-1 px-3 py-2.5 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50">
+                  Pausar por falta de repuesto
+                </button>
+              )}
+              <button type="button" onClick={() => guardarEstado(siguienteEstado)} disabled={guardandoEstado}
+                className="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">
+                <ChevronRight size={16} />
+                {LABELS[ot.estado]}
+              </button>
+            </div>
           </div>
         )}
       </div>
