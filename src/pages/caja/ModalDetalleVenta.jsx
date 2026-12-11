@@ -3,12 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getVentaPorId, anularVenta } from '../../api/pos'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { X, Package, ShoppingCart, AlertTriangle } from 'lucide-react'
-import useAuthStore from '../../store/authStore'
 
 export default function ModalDetalleVenta({ ventaId, onClose }) {
   const queryClient = useQueryClient()
-  const usuario = useAuthStore((s) => s.usuario)
-  const esDueno = usuario?.rol === 'DUENO'
 
   const [confirmandoAnulacion, setConfirmandoAnulacion] = useState(false)
   const [razon, setRazon] = useState('')
@@ -22,10 +19,11 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
   const { mutate: anular, isPending: anulando } = useMutation({
     mutationFn: () => anularVenta(ventaId, razon),
     onSuccess: () => {
-      queryClient.invalidateQueries(['venta-detalle', ventaId])
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['reporte-ventas'])
+      queryClient.invalidateQueries({ queryKey: ['venta-detalle', ventaId] })
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['reporte-ventas'] })
       setConfirmandoAnulacion(false)
       setRazon('')
       setError('')
@@ -154,8 +152,7 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
                 )}
               </div>
 
-              {/* Botón anular — solo dueño y solo si está completada */}
-              {esDueno && venta.estado === 'COMPLETADA' && !confirmandoAnulacion && (
+              {venta.puedeAnular && !confirmandoAnulacion && (
                 <button
                   onClick={() => setConfirmandoAnulacion(true)}
                   className="w-full py-2 border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition-colors"
