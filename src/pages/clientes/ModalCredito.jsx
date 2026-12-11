@@ -104,13 +104,14 @@ function generarPDF(credito, cliente) {
     credito.movimientos.forEach((m) => {
       if (y > 270) { doc.addPage(); y = 20 }
       const esDeuda = m.montoCop < 0
+      const esReversion = m.tipo === 'REVERSO_VENTA'
       const nota = (m.notas?.replace('DEUDA: ', '') || '').substring(0, 35)
       const fecha = m.fecha ? new Date(m.fecha).toLocaleDateString('es-CO') : '-'
 
       esDeuda
         ? doc.setTextColor(220, 38, 38)
         : doc.setTextColor(22, 163, 74)
-      doc.text(esDeuda ? 'DEUDA' : 'ABONO', 16, y)
+      doc.text(esReversion ? 'REVERSIÓN' : esDeuda ? 'DEUDA' : 'ABONO', 16, y)
       doc.setTextColor(0, 0, 0)
       doc.text(fmt(m.montoCop), 50, y)
       doc.text(fecha, 100, y)
@@ -300,12 +301,13 @@ export default function ModalCredito({ cliente, onClose }) {
                     <div className="space-y-1 max-h-48 overflow-y-auto">
                       {credito.movimientos.map((m, i) => {
                         const esDeuda = m.montoCop < 0
+                        const esReversion = m.tipo === 'REVERSO_VENTA'
                         const nota = m.notas?.replace('DEUDA: ', '') || ''
                         return (
                           <div key={i} className="flex items-start justify-between py-1.5 border-b border-gray-50 dark:border-slate-700 last:border-0">
                             <div className="flex-1 min-w-0">
                               <p className="text-xs font-medium text-heading truncate">
-                                {esDeuda ? '📤 ' : '💰 '}{nota}
+                                {esReversion ? '' : esDeuda ? '📤 ' : '💰 '}{nota}
                               </p>
                               <p className="text-xs text-muted">{formatFecha(m.fecha)}</p>
                             </div>
