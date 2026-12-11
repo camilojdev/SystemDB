@@ -231,7 +231,7 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <div className="flex justify-between text-base">
-                  <span className="text-muted">Saldo esperado</span>
+                  <span className="text-muted">Efectivo esperado</span>
                   <span className="font-medium text-heading">
                     {formatCOP(caja.saldoEsperadoCop)}
                   </span>

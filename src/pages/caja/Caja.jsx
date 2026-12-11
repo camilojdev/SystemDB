@@ -39,7 +39,7 @@ function generarCierrePDF(sesion) {
     ['Total ventas', fmt(sesion.totalVentasCop)],
     ['Abonos crédito', fmt(sesion.totalAbonosCreditoCop)],
     ['Total gastos', fmt(sesion.totalGastosCop)],
-    ['Saldo esperado', fmt(sesion.saldoEsperadoCop)],
+    ['Efectivo esperado', fmt(sesion.saldoEsperadoCop)],
   ]
   filas.forEach(([label, valor]) => {
     doc.text(label + ':', 14, y)
@@ -69,7 +69,7 @@ function generarCierrePDF(sesion) {
   doc.setFont('helvetica', 'normal')
   doc.text('Efectivo contado:', 14, y)
   doc.text(fmt(sesion.saldoFinalCop), 120, y); y += 7
-  doc.text('Saldo esperado:', 14, y)
+  doc.text('Efectivo esperado:', 14, y)
   doc.text(fmt(sesion.saldoEsperadoCop), 120, y); y += 7
 
   const diferencia = sesion.diferenciaCop || 0
@@ -396,7 +396,7 @@ export default function Caja() {
                     <p className="font-semibold text-red-600 dark:text-red-400">{formatCOP(s.totalGastosCop)}</p>
                   </div>
                   <div>
-                    <p className="text-muted">Saldo esperado</p>
+                    <p className="text-muted">Efectivo esperado</p>
                     <p className="font-semibold text-blue-600 dark:text-blue-400">{formatCOP(s.saldoEsperadoCop)}</p>
                   </div>
                 </div>
@@ -480,7 +480,7 @@ export default function Caja() {
                 <option value="">Seleccionar cajera</option>
                 {sesionesAbiertas.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.cajera} — Saldo esperado: {formatCOP(s.saldoEsperadoCop)}
+                    {s.cajera} — Efectivo esperado: {formatCOP(s.saldoEsperadoCop)}
                   </option>
                 ))}
               </select>
@@ -515,7 +515,7 @@ export default function Caja() {
               { label: 'Saldo inicial', valor: sesion.saldoInicialCop, color: 'text-heading' },
               { label: 'Total ventas', valor: sesion.totalVentasCop, color: 'text-green-600 dark:text-green-400' },
               { label: 'Gastos', valor: sesion.totalGastosCop, color: 'text-red-600 dark:text-red-400' },
-              { label: 'Saldo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
+              { label: 'Efectivo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
             ].map((m) => (
               <div key={m.label} className="card !p-3 sm:!p-4">
                 <p className="text-sm text-muted mb-1">{m.label}</p>
