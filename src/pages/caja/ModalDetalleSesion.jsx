@@ -81,7 +81,7 @@ export default function ModalDetalleSesion({ sesionId, onClose }) {
                   { label: 'Saldo inicial', valor: sesion.saldoInicialCop, color: 'text-heading' },
                   { label: 'Total ventas', valor: sesion.totalVentasCop, color: 'text-green-600 dark:text-green-400' },
                   { label: 'Gastos', valor: sesion.totalGastosCop, color: 'text-red-600 dark:text-red-400' },
-                  { label: 'Saldo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
+                  { label: 'Efectivo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
                 ].map((m) => (
                   <div key={m.label} className="bg-gray-50 dark:bg-slate-700/50 rounded-lg p-3">
                     <p className="text-xs text-muted mb-1">{m.label}</p>
@@ -113,7 +113,7 @@ export default function ModalDetalleSesion({ sesionId, onClose }) {
                   <span className="font-medium text-heading">{formatCOP(sesion.saldoFinalCop)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted">Saldo esperado</span>
+                  <span className="text-muted">Efectivo esperado</span>
                   <span className="font-medium text-heading">{formatCOP(sesion.saldoEsperadoCop)}</span>
                 </div>
                 <div className="flex justify-between border-t border-gray-200 dark:border-slate-600 pt-2">
