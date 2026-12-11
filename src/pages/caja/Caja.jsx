@@ -377,7 +377,14 @@ export default function Caja() {
               <div key={s.id} className="bg-gray-50 dark:bg-slate-700/50 rounded-lg p-4 space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="font-medium text-heading">{s.cajera}</p>
-                  <span className="text-sm text-muted">Desde {formatFecha(s.abiertaEn)}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted">Desde {formatFecha(s.abiertaEn)}</span>
+                    <button type="button" onClick={() => setSesionDetalle(s.id)}
+                      className="p-1.5 text-muted hover:text-blue-600 dark:hover:text-blue-400 rounded-lg"
+                      aria-label={`Ver detalle de la caja de ${s.cajera}`}>
+                      <Eye size={15} />
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-sm">
                   <div>
@@ -737,15 +744,15 @@ export default function Caja() {
                   </button>
                 </div>
               )}
-              {sesionDetalle && (
-                <ModalDetalleSesion
-                  sesionId={sesionDetalle}
-                  onClose={() => setSesionDetalle(null)}
-                />
-              )}
             </>
           )}
         </div>
+      )}
+      {sesionDetalle && (
+        <ModalDetalleSesion
+          sesionId={sesionDetalle}
+          onClose={() => setSesionDetalle(null)}
+        />
       )}
     </div>
   )

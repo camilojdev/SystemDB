@@ -3,17 +3,20 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getVentaPorId, anularVenta } from '../../api/pos'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { X, Package, ShoppingCart, AlertTriangle } from 'lucide-react'
+import useAuthStore from '../../store/authStore'
 
 export default function ModalDetalleVenta({ ventaId, onClose }) {
   const queryClient = useQueryClient()
+  const nombreUsuario = useAuthStore((s) => s.usuario?.nombreUsuario)
 
   const [confirmandoAnulacion, setConfirmandoAnulacion] = useState(false)
   const [razon, setRazon] = useState('')
   const [error, setError] = useState('')
 
   const { data: venta, isLoading } = useQuery({
-    queryKey: ['venta-detalle', ventaId],
+    queryKey: ['venta-detalle', ventaId, nombreUsuario],
     queryFn: () => getVentaPorId(ventaId).then((r) => r.data.datos),
+    staleTime: 0,
   })
 
   const { mutate: anular, isPending: anulando } = useMutation({
@@ -24,6 +27,12 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
       queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
       queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
       queryClient.invalidateQueries({ queryKey: ['reporte-ventas'] })
+      queryClient.invalidateQueries({ queryKey: ['sesion-detalle'] })
+      queryClient.invalidateQueries({ queryKey: ['credito'] })
+      queryClient.invalidateQueries({ queryKey: ['clientes'] })
+      queryClient.invalidateQueries({ queryKey: ['clientes-busqueda'] })
+      queryClient.invalidateQueries({ queryKey: ['productos'] })
+      queryClient.invalidateQueries({ queryKey: ['productos-busqueda'] })
       setConfirmandoAnulacion(false)
       setRazon('')
       setError('')
