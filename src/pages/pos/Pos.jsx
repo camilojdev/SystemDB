@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useId, useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getProductos, buscarProductos } from '../../api/inventario'
 import { buscarClientes } from '../../api/clientes'
@@ -21,6 +21,47 @@ const DENOMINACIONES_COP = [5000, 10000, 20000, 50000, 100000]
 
 function generarUUID() {
   return crypto.randomUUID()
+}
+
+function CampoMonto({ value, onChange, placeholder, className }) {
+  const [errorMonto, setErrorMonto] = useState('')
+  const idError = useId()
+  const mensajeMonto = 'Ingresa el monto en pesos enteros, solo con dígitos. Por ejemplo, 12500.'
+
+  const handleChange = (e) => {
+    const monto = e.target.value
+    if (!/^[0-9]*$/.test(monto)) {
+      setErrorMonto(mensajeMonto)
+      return
+    }
+    setErrorMonto('')
+    onChange(monto)
+  }
+
+  const handlePaste = (e) => {
+    if (!/^[0-9]+$/.test(e.clipboardData.getData('text'))) {
+      e.preventDefault()
+      setErrorMonto(mensajeMonto)
+    }
+  }
+
+  return (
+    <>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        value={value}
+        onChange={handleChange}
+        onPaste={handlePaste}
+        aria-describedby={errorMonto ? idError : undefined}
+        placeholder={placeholder}
+        className={className}
+      />
+      {errorMonto && <p id={idError} role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{errorMonto}</p>}
+    </>
+  )
 }
 
 export default function Pos() {
@@ -452,11 +493,10 @@ export default function Pos() {
           {metodoPago === 'EFECTIVO' && (
             <div>
               <label className="block text-xs font-medium text-muted mb-1">Monto recibido</label>
-              <input
-                type="number"
+              <CampoMonto
                 placeholder={String(subtotal)}
                 value={montoEfectivo}
-                onChange={(e) => setMontoEfectivo(e.target.value)}
+                onChange={setMontoEfectivo}
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -492,22 +532,28 @@ export default function Pos() {
               <p className="text-xs font-medium text-muted">Desglose del pago</p>
               <div>
                 <label className="block text-xs text-muted mb-1">Efectivo</label>
-                <input type="number" placeholder="0" value={montoEfectivo}
-                  onChange={(e) => setMontoEfectivo(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoEfectivo}
+                  onChange={setMontoEfectivo}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div>
                 <label className="block text-xs text-muted mb-1">Transferencia</label>
-                <input type="number" placeholder="0" value={montoTransferencia}
-                  onChange={(e) => setMontoTransferencia(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoTransferencia}
+                  onChange={setMontoTransferencia}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div>
                 <label className="block text-xs text-muted mb-1">Crédito</label>
-                <input type="number" placeholder="0" value={montoCredito}
-                  onChange={(e) => setMontoCredito(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoCredito}
+                  onChange={setMontoCredito}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
