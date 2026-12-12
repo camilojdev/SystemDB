@@ -4,10 +4,12 @@ import { getVentaPorId, anularVenta } from '../../api/pos'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { X, Package, ShoppingCart, AlertTriangle } from 'lucide-react'
 import useAuthStore from '../../store/authStore'
+import DevolucionesVenta from './DevolucionesVenta'
 
 export default function ModalDetalleVenta({ ventaId, onClose }) {
   const queryClient = useQueryClient()
   const nombreUsuario = useAuthStore((s) => s.usuario?.nombreUsuario)
+  const esDueno = useAuthStore((s) => s.usuario?.rol === 'DUENO')
 
   const [confirmandoAnulacion, setConfirmandoAnulacion] = useState(false)
   const [razon, setRazon] = useState('')
@@ -19,20 +21,16 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
     staleTime: 0,
   })
 
+  const actualizarDatos = () => Promise.all([
+    ['venta-detalle', ventaId], ['caja-actual'], ['historial-caja'], ['sesiones-abiertas'],
+    ['reporte-ventas'], ['sesion-detalle'], ['credito'], ['clientes'], ['clientes-busqueda'],
+    ['productos'], ['productos-busqueda'], ['dashboard'],
+  ].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+
   const { mutate: anular, isPending: anulando } = useMutation({
     mutationFn: () => anularVenta(ventaId, razon),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venta-detalle', ventaId] })
-      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
-      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
-      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
-      queryClient.invalidateQueries({ queryKey: ['reporte-ventas'] })
-      queryClient.invalidateQueries({ queryKey: ['sesion-detalle'] })
-      queryClient.invalidateQueries({ queryKey: ['credito'] })
-      queryClient.invalidateQueries({ queryKey: ['clientes'] })
-      queryClient.invalidateQueries({ queryKey: ['clientes-busqueda'] })
-      queryClient.invalidateQueries({ queryKey: ['productos'] })
-      queryClient.invalidateQueries({ queryKey: ['productos-busqueda'] })
+      actualizarDatos()
       setConfirmandoAnulacion(false)
       setRazon('')
       setError('')
@@ -160,6 +158,11 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
                   </div>
                 )}
               </div>
+
+              {esDueno && venta.metodoPago === 'EFECTIVO' && venta.estado === 'COMPLETADA'
+                && !confirmandoAnulacion && (
+                <DevolucionesVenta ventaId={ventaId} nombreUsuario={nombreUsuario} onDevolucion={actualizarDatos} />
+              )}
 
               {venta.puedeAnular && !confirmandoAnulacion && (
                 <button
