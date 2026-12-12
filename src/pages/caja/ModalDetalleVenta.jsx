@@ -24,7 +24,7 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
   const actualizarDatos = () => Promise.all([
     ['venta-detalle', ventaId], ['caja-actual'], ['historial-caja'], ['sesiones-abiertas'],
     ['reporte-ventas'], ['sesion-detalle'], ['credito'], ['clientes'], ['clientes-busqueda'],
-    ['productos'], ['productos-busqueda'], ['dashboard'],
+    ['productos'], ['productos-busqueda'], ['dashboard'], ['mis-ventas-hoy'],
   ].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
 
   const { mutate: anular, isPending: anulando } = useMutation({
