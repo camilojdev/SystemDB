@@ -1,19 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { getCajaActual } from '../../api/caja'
 import { getVentasHoy } from '../../api/pos'
 import { formatCOP } from '../../utils/formato'
 import { ShoppingCart, DollarSign, TrendingUp } from 'lucide-react'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 
 export default function DashboardCajera() {
-  const cajaAbierta = useCajaStore((s) => s.cajaAbierta)
-
-  const { data: cajaData } = useQuery({
-    queryKey: ['caja-actual'],
-    queryFn: () => getCajaActual().then((r) => r.data.datos),
-    retry: false,
-    enabled: cajaAbierta,
-  })
+  const { data: cajaData, isSuccess: cajaConsultada } = useCajaActual()
+  const cajaAbierta = cajaData?.estaAbierta === true
 
   const { data: ventasData } = useQuery({
     queryKey: ['ventas-hoy'],
@@ -85,7 +78,7 @@ export default function DashboardCajera() {
         )}
       </div>
 
-      {!cajaAbierta && (
+      {cajaConsultada && !cajaAbierta && (
         <div className="bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/30 rounded-xl p-4 text-base text-yellow-700 dark:text-yellow-300">
           ⚠️ No hay caja abierta. Ve a <strong>Caja</strong> para iniciar el turno.
         </div>

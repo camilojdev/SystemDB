@@ -1,6 +1,6 @@
 import api from './axios'
 
-export const getCajaActual = () => api.get('/caja/actual')
+export const getCajaActual = (signal) => api.get('/caja/actual', { signal })
 export const getSesionesAbiertas = () => api.get('/caja/sesiones-abiertas')
 export const abrirCaja = (datos) => api.post('/caja/abrir', datos)
 export const cerrarCaja = (datos) => api.post('/caja/cerrar', datos)
