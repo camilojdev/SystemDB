@@ -7,7 +7,7 @@ import { formatCOP } from '../../utils/formato'
 import { Search, Plus, Minus, Trash2, ShoppingCart, X, Package, Download, DollarSign, Banknote, Landmark, CreditCard, Layers } from 'lucide-react'
 import { useDebounce } from '../../hooks/useDebounce'
 import {useNavigate } from 'react-router-dom'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 import useAuthStore from '../../store/authStore'
 
 const METODOS_PAGO = [
@@ -67,8 +67,8 @@ function CampoMonto({ value, onChange, placeholder, className }) {
 export default function Pos() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const cajaAbierta = useCajaStore((s) => s.cajaAbierta)
-  const cargandoCaja = useCajaStore((s) => s.cargando)
+  const { data: caja, isLoading: cargandoCaja } = useCajaActual()
+  const cajaAbierta = caja?.estaAbierta === true
   const usuario = useAuthStore((s) => s.usuario)
   const [descargandoFactura, setDescargandoFactura] = useState(false)
 

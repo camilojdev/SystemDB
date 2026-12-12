@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getCajaActual, abrirCaja, cerrarCaja, registrarGasto, getSesionesAbiertas, getHistorialCaja } from '../../api/caja'
+import { abrirCaja, cerrarCaja, registrarGasto, getSesionesAbiertas, getHistorialCaja } from '../../api/caja'
 import { getUsuarios } from '../../api/usuarios'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { DollarSign, BarChart3, Lock, Download, Eye, Unlock, TrendingUp, TrendingDown, AlertTriangle, Users } from 'lucide-react'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 import useAuthStore from '../../store/authStore'
 import ModalDetalleSesion from './ModalDetalleSesion'
 import ModalDetalleVenta from './ModalDetalleVenta'
@@ -194,18 +194,7 @@ export default function Caja() {
   const [paginaHistorial, setPaginaHistorial] = useState(0)
   const [sesionDetalle, setSesionDetalle] = useState(null)
 
-  const setCajaAbierta = useCajaStore((s) => s.setCajaAbierta)
-
-  const { data: cajaData, isLoading } = useQuery({
-    queryKey: ['caja-actual'],
-    queryFn: () => getCajaActual().then((r) => {
-      const datos = r.data.datos
-      setCajaAbierta(datos?.estaAbierta || false, datos?.id)
-      return datos
-    }),
-    retry: false,
-    onError: () => setCajaAbierta(false),
-  })
+  const { data: cajaData, isLoading } = useCajaActual()
 
   const { data: historialData, isLoading: cargandoHistorial } = useQuery({
     queryKey: ['historial-caja', paginaHistorial, filtroCajeraId, filtroDesde, filtroHasta],
@@ -237,11 +226,10 @@ export default function Caja() {
 
   const { mutate: abrir, isPending: abriendo } = useMutation({
     mutationFn: abrirCaja,
-    onSuccess: (res) => {
-      setCajaAbierta(true, res.data.datos?.id)
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['dashboard'])
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setSaldoApertura('')
       setCajeraId('')
       setError('')
@@ -253,11 +241,10 @@ export default function Caja() {
   const { mutate: cerrarPropia, isPending: cerrandoPropia } = useMutation({
     mutationFn: cerrarCaja,
     onSuccess: () => {
-      setCajaAbierta(false)
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['dashboard'])
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setSaldoCierrePropia('')
       setNotasCierrePropia('')
       setError('')
@@ -270,10 +257,10 @@ export default function Caja() {
   const { mutate: cerrarOtra, isPending: cerrandoOtra } = useMutation({
     mutationFn: cerrarCaja,
     onSuccess: () => {
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['dashboard'])
-      queryClient.invalidateQueries(['caja-actual'])
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
       setSesionCierreId('')
       setSaldoCierre('')
       setNotasCierre('')
@@ -285,7 +272,7 @@ export default function Caja() {
   const { mutate: gasto, isPending: guardandoGasto } = useMutation({
     mutationFn: registrarGasto,
     onSuccess: () => {
-      queryClient.invalidateQueries(['caja-actual'])
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
       setMontoGasto('')
       setDescGasto('')
       setError('')
