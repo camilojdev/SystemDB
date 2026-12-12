@@ -1,7 +1,7 @@
 import api from './axios'
 
-export const getReporteVentas = (desde, hasta) =>
-  api.get(`/reportes/ventas?desde=${desde}&hasta=${hasta}`)
+export const getReporteVentas = (params, signal) =>
+  api.get('/reportes/ventas', { params, signal })
 
 export const getReporteInventario = () =>
   api.get('/reportes/inventario')
