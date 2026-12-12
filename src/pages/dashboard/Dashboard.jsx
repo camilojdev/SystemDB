@@ -3,6 +3,7 @@ import { getDashboard } from '../../api/dashboard'
 import { formatCOP } from '../../utils/formato'
 import { useCajaActual } from '../../hooks/useCajaActual'
 import { useMisVentasHoy } from '../../hooks/useMisVentasHoy'
+import ResumenComercial from './ResumenComercial'
 import {
   ShoppingCart,
   Package,
@@ -90,6 +91,8 @@ export default function Dashboard() {
           })}
         </p>
       </div>
+
+      <ResumenComercial />
 
       {/* Resumen del día */}
       <div>
