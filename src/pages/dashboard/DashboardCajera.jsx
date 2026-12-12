@@ -1,21 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
-import { getVentasHoy } from '../../api/pos'
 import { formatCOP } from '../../utils/formato'
 import { ShoppingCart, DollarSign, TrendingUp } from 'lucide-react'
 import { useCajaActual } from '../../hooks/useCajaActual'
+import { useMisVentasHoy } from '../../hooks/useMisVentasHoy'
 
 export default function DashboardCajera() {
   const { data: cajaData, isSuccess: cajaConsultada } = useCajaActual()
   const cajaAbierta = cajaData?.estaAbierta === true
 
-  const { data: ventasData } = useQuery({
-    queryKey: ['ventas-hoy'],
-    queryFn: () => getVentasHoy().then((r) => r.data.datos),
-    retry: false,
-  })
-
-  const ventas = ventasData?.content || []
-  const totalVentas = ventas.reduce((s, v) => s + (v.totalCop || 0), 0)
+  const { data: misVentas, isError: errorVentas } = useMisVentasHoy()
 
   return (
     <div className="p-6 space-y-6">
@@ -31,23 +23,25 @@ export default function DashboardCajera() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="card !p-5">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-base text-muted">Ventas hoy</p>
+            <p className="text-base text-muted">Mis ventas hoy</p>
             <div className="bg-blue-100 dark:bg-blue-500/20 p-2 rounded-lg">
               <ShoppingCart size={16} className="text-blue-600 dark:text-blue-400" />
             </div>
           </div>
-          <p className="text-3xl font-bold text-heading">{ventas.length}</p>
+          <p className="text-3xl font-bold text-heading">{misVentas?.totalVentas ?? '—'}</p>
           <p className="text-sm text-muted mt-1">transacciones</p>
         </div>
 
         <div className="card !p-5">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-base text-muted">Ingresos hoy</p>
+            <p className="text-base text-muted">Mi total vendido hoy</p>
             <div className="bg-green-100 dark:bg-green-500/20 p-2 rounded-lg">
               <TrendingUp size={16} className="text-green-600 dark:text-green-400" />
             </div>
           </div>
-          <p className="text-3xl font-bold text-green-600 dark:text-green-400">{formatCOP(totalVentas)}</p>
+          <p className="text-3xl font-bold text-green-600 dark:text-green-400">
+            {misVentas ? formatCOP(misVentas.totalVendidoCop) : '—'}
+          </p>
           <p className="text-sm text-muted mt-1">ventas completadas</p>
         </div>
 
@@ -77,6 +71,8 @@ export default function DashboardCajera() {
           </>
         )}
       </div>
+
+      {errorVentas && <p role="alert" className="text-sm text-red-600 dark:text-red-400">No se pudieron cargar tus ventas de hoy.</p>}
 
       {cajaConsultada && !cajaAbierta && (
         <div className="bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/30 rounded-xl p-4 text-base text-yellow-700 dark:text-yellow-300">

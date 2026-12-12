@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { getDashboard } from '../../api/dashboard'
 import { formatCOP } from '../../utils/formato'
+import { useCajaActual } from '../../hooks/useCajaActual'
+import { useMisVentasHoy } from '../../hooks/useMisVentasHoy'
 import {
   ShoppingCart,
   Package,
@@ -42,6 +44,8 @@ function EstadoOT({ label, cantidad, color }) {
 }
 
 export default function Dashboard() {
+  const { data: misVentas, isError: errorMisVentas } = useMisVentasHoy()
+  const { data: miCaja } = useCajaActual()
   const { data, isLoading, isError } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => getDashboard().then((r) => r.data.datos),
@@ -90,7 +94,7 @@ export default function Dashboard() {
       {/* Resumen del día */}
       <div>
         <h2 className="text-sm font-semibold text-muted uppercase tracking-wider mb-3">
-          Resumen del día
+          Resumen del negocio hoy
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <TarjetaMetrica
@@ -123,6 +127,27 @@ export default function Dashboard() {
           />
         </div>
       </div>
+
+      <section className="card !p-5">
+        <h2 className="mb-3 text-lg font-semibold text-heading">Mis ventas de hoy</h2>
+        {errorMisVentas && <p role="alert" className="text-sm text-red-600 dark:text-red-400">No se pudieron cargar tus ventas de hoy.</p>}
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <dt className="text-sm text-muted">Ventas completadas</dt>
+            <dd className="text-xl font-semibold text-heading">{misVentas?.totalVentas ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted">Total vendido</dt>
+            <dd className="text-xl font-semibold text-heading">{misVentas ? formatCOP(misVentas.totalVendidoCop) : '—'}</dd>
+          </div>
+          {miCaja?.estaAbierta && (
+            <div>
+              <dt className="text-sm text-muted">Efectivo esperado en mi caja</dt>
+              <dd className="text-xl font-semibold text-heading">{formatCOP(miCaja.saldoEsperadoCop)}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
 
       {/* Segunda fila */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -213,7 +238,7 @@ export default function Dashboard() {
           }`}>
             <div className="flex items-center gap-2 mb-3">
               <DollarSign size={18} className={caja.cajaAbierta ? 'text-green-600 dark:text-green-400' : 'text-muted'} />
-              <h3 className="text-lg font-semibold text-heading">Caja</h3>
+              <h3 className="text-lg font-semibold text-heading">Cajas del negocio</h3>
               <span className={`ml-auto text-sm font-medium px-2.5 py-0.5 rounded-full ${
                 caja.cajaAbierta
                   ? 'bg-green-200 text-green-800 dark:bg-green-500/20 dark:text-green-300'

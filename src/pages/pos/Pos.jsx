@@ -139,7 +139,9 @@ export default function Pos() {
       setMontoCredito('')
       setError('')
       queryClient.invalidateQueries(['productos'])
-      queryClient.invalidateQueries(['dashboard'])
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['mis-ventas-hoy'] })
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
       if (clienteEncontrado) {
         queryClient.invalidateQueries({ queryKey: ['credito', clienteEncontrado.id] })
         queryClient.invalidateQueries({ queryKey: ['clientes'] })
