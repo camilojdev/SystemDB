@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { crearProducto, actualizarProducto, getCategorias } from '../../api/inventario'
 import { X } from 'lucide-react'
+import ModalAjusteStock from './ModalAjusteStock'
 
-export default function ModalProducto({ producto, onClose, onSuccess }) {
+export default function ModalProducto({ producto, onClose, onSuccess, onAjusteStock }) {
   const esEdicion = !!producto
   const numeroInternoBloqueado = esEdicion && !!producto?.numeroInterno
 
@@ -23,6 +24,7 @@ export default function ModalProducto({ producto, onClose, onSuccess }) {
   })
 
   const [error, setError] = useState('')
+  const [ajustandoStock, setAjustandoStock] = useState(false)
 
   const { data: categoriasData } = useQuery({
     queryKey: ['categorias'],
@@ -51,13 +53,14 @@ export default function ModalProducto({ producto, onClose, onSuccess }) {
       setError('Nombre, código y precio de venta detal son obligatorios')
       return
     }
+    const { stockActual, ...datos } = form
     mutate({
-        ...form,
+        ...datos,
         categoriaId: form.categoriaId ? Number(form.categoriaId) : null,
         numeroInterno: form.numeroInterno ? String(form.numeroInterno).trim() : null,
         precioCompraConIva: Number(form.precioCompraConIva),
         precioVentaCop: Number(form.precioVentaDetal),
-        stockActual: Number(form.stockActual),
+        ...(!esEdicion && { stockActual: Number(stockActual) }),
         stockMinimo: Number(form.stockMinimo),
     })
   }
@@ -73,6 +76,20 @@ export default function ModalProducto({ producto, onClose, onSuccess }) {
       />
     </div>
   )
+
+  if (ajustandoStock) {
+    return (
+      <ModalAjusteStock
+        producto={{ ...producto, stockActual: form.stockActual }}
+        onClose={() => setAjustandoStock(false)}
+        onSuccess={({ data }) => {
+          setForm((actual) => ({ ...actual, stockActual: data.datos.stockActual }))
+          setAjustandoStock(false)
+          onAjusteStock(producto.id)
+        }}
+      />
+    )
+  }
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -124,7 +141,18 @@ export default function ModalProducto({ producto, onClose, onSuccess }) {
             {campo('Precio de venta (COP)', 'precioVentaDetal', 'number')}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {campo('Stock inicial', 'stockActual', 'number')}
+            {esEdicion ? (
+              <div>
+                <p className="mb-1 text-sm font-medium text-gray-700 dark:text-slate-300">Stock actual</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-slate-600">
+                  <span className="font-semibold text-heading">{form.stockActual}</span>
+                  <button type="button" disabled={isPending} onClick={() => setAjustandoStock(true)}
+                    className="font-medium text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-400">
+                    Ajustar stock
+                  </button>
+                </div>
+              </div>
+            ) : campo('Stock inicial', 'stockActual', 'number')}
             {campo('Stock mínimo', 'stockMinimo', 'number')}
           </div>
 

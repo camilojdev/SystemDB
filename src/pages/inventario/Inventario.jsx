@@ -75,9 +75,19 @@ export default function Inventario() {
     if (confirm(`¿Reactivar el producto "${nombre}"?`)) reactivar(id)
   }
 
+  const refrescarProductos = () => {
+    queryClient.invalidateQueries({ queryKey: ['productos'] })
+    queryClient.invalidateQueries({ queryKey: ['productos-busqueda'] })
+  }
+
+  const refrescarStock = (productoId) => {
+    refrescarProductos()
+    queryClient.invalidateQueries({ queryKey: ['kardex', productoId] })
+  }
+
   const handleExitoProducto = (productoGuardado, meta) => {
     setModalAbierto(false)
-    queryClient.invalidateQueries(['productos'])
+    refrescarProductos()
     if (!meta.esEdicion || meta.codigoCambio) {
       setProductoParaEtiquetas(productoGuardado)
     }
@@ -237,7 +247,7 @@ export default function Inventario() {
 
       {modalAbierto && (
         <ModalProducto producto={productoEditando} onClose={() => setModalAbierto(false)}
-          onSuccess={handleExitoProducto} />
+          onSuccess={handleExitoProducto} onAjusteStock={refrescarStock} />
       )}
       {productoKardex && (
         <ModalKardex producto={productoKardex} onClose={() => setProductoKardex(null)} />
@@ -248,7 +258,7 @@ export default function Inventario() {
           onClose={() => setProductoAjuste(null)}
           onSuccess={() => {
             setProductoAjuste(null)
-            queryClient.invalidateQueries(['productos'])
+            refrescarStock(productoAjuste.id)
           }}
         />
       )}
