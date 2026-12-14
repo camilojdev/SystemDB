@@ -14,6 +14,7 @@ import {
   FileSpreadsheet, CreditCard, Wrench, AlertTriangle
 } from 'lucide-react'
 import { NOMBRE_NEGOCIO } from '../../utils/marca'
+import ReporteMovimientosCaja from './ReporteMovimientosCaja'
 
 const fmt = (n) => new Intl.NumberFormat('es-CO', {
   style: 'currency', currency: 'COP', minimumFractionDigits: 0
@@ -350,6 +351,7 @@ export default function Reportes() {
 
   const TABS = [
     { key: 'ventas', label: 'Ventas', icon: DollarSign },
+    { key: 'caja', label: 'Movimientos de caja', icon: FileSpreadsheet },
     { key: 'inventario', label: 'Inventario', icon: Package },
     { key: 'precios', label: 'Lista de precios', icon: BarChart3 },
     { key: 'creditos', label: 'Créditos', icon: CreditCard },
@@ -477,6 +479,8 @@ export default function Reportes() {
           )}
         </div>
       )}
+
+      {tab === 'caja' && <ReporteMovimientosCaja />}
 
       {/* Tab inventario */}
       {tab === 'inventario' && (
