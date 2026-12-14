@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useId, useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getProductos, buscarProductos } from '../../api/inventario'
 import { buscarClientes } from '../../api/clientes'
@@ -7,7 +7,7 @@ import { formatCOP } from '../../utils/formato'
 import { Search, Plus, Minus, Trash2, ShoppingCart, X, Package, Download, DollarSign, Banknote, Landmark, CreditCard, Layers } from 'lucide-react'
 import { useDebounce } from '../../hooks/useDebounce'
 import {useNavigate } from 'react-router-dom'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 import useAuthStore from '../../store/authStore'
 
 const METODOS_PAGO = [
@@ -23,11 +23,52 @@ function generarUUID() {
   return crypto.randomUUID()
 }
 
+function CampoMonto({ value, onChange, placeholder, className }) {
+  const [errorMonto, setErrorMonto] = useState('')
+  const idError = useId()
+  const mensajeMonto = 'Ingresa el monto en pesos enteros, solo con dígitos. Por ejemplo, 12500.'
+
+  const handleChange = (e) => {
+    const monto = e.target.value
+    if (!/^[0-9]*$/.test(monto)) {
+      setErrorMonto(mensajeMonto)
+      return
+    }
+    setErrorMonto('')
+    onChange(monto)
+  }
+
+  const handlePaste = (e) => {
+    if (!/^[0-9]+$/.test(e.clipboardData.getData('text'))) {
+      e.preventDefault()
+      setErrorMonto(mensajeMonto)
+    }
+  }
+
+  return (
+    <>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        value={value}
+        onChange={handleChange}
+        onPaste={handlePaste}
+        aria-describedby={errorMonto ? idError : undefined}
+        placeholder={placeholder}
+        className={className}
+      />
+      {errorMonto && <p id={idError} role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{errorMonto}</p>}
+    </>
+  )
+}
+
 export default function Pos() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const cajaAbierta = useCajaStore((s) => s.cajaAbierta)
-  const cargandoCaja = useCajaStore((s) => s.cargando)
+  const { data: caja, isLoading: cargandoCaja } = useCajaActual()
+  const cajaAbierta = caja?.estaAbierta === true
   const usuario = useAuthStore((s) => s.usuario)
   const [descargandoFactura, setDescargandoFactura] = useState(false)
 
@@ -38,7 +79,8 @@ export default function Pos() {
 
   const [busquedaCliente, setBusquedaCliente] = useState('')
   const [clienteEncontrado, setClienteEncontrado] = useState(null)
-  const debouncedCliente = useDebounce(busquedaCliente, 300)
+  const terminoCliente = busquedaCliente.trim()
+  const debouncedCliente = useDebounce(terminoCliente, 300)
 
   const [metodoPago, setMetodoPago] = useState('EFECTIVO')
   const [montoEfectivo, setMontoEfectivo] = useState('')
@@ -59,15 +101,18 @@ export default function Pos() {
   })
   const productos = productosData || []
 
-  const { data: clientesSugeridosData } = useQuery({
+  const mostrarBusquedaCliente = terminoCliente.length >= 2 && !clienteEncontrado
+  const esperandoTerminoCliente = terminoCliente !== debouncedCliente
+  const {
+    data: clientesSugeridos = [],
+    isFetching: buscandoClientes,
+    isError: errorBusquedaCliente,
+    refetch: reintentarBusquedaCliente,
+  } = useQuery({
     queryKey: ['clientes-busqueda-pos', debouncedCliente],
-    queryFn: () =>
-      debouncedCliente.length >= 2
-        ? buscarClientes(debouncedCliente).then((r) => r.data.datos)
-        : Promise.resolve([]),
-    enabled: Boolean(debouncedCliente.length >= 2 && !clienteEncontrado),
+    queryFn: () => buscarClientes(debouncedCliente).then((r) => r.data.datos),
+    enabled: mostrarBusquedaCliente && !esperandoTerminoCliente,
   })
-  const clientesSugeridos = clientesSugeridosData || []
 
   const subtotal = useMemo(
     () => carrito.reduce((sum, item) => sum + item.precioUnitarioCop * item.cantidad, 0),
@@ -75,6 +120,9 @@ export default function Pos() {
   )
 
   const totalMixto = Number(montoEfectivo || 0) + Number(montoTransferencia || 0) + Number(montoCredito || 0)
+  const faltaClienteParaCredito = !clienteEncontrado && (
+    metodoPago === 'CREDITO' || (metodoPago === 'MIXTO' && Number(montoCredito) > 0)
+  )
   const vuelto = metodoPago === 'EFECTIVO' && montoEfectivo
     ? Number(montoEfectivo) - subtotal
     : 0
@@ -91,7 +139,14 @@ export default function Pos() {
       setMontoCredito('')
       setError('')
       queryClient.invalidateQueries(['productos'])
-      queryClient.invalidateQueries(['dashboard'])
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['mis-ventas-hoy'] })
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      if (clienteEncontrado) {
+        queryClient.invalidateQueries({ queryKey: ['credito', clienteEncontrado.id] })
+        queryClient.invalidateQueries({ queryKey: ['clientes'] })
+        queryClient.invalidateQueries({ queryKey: ['clientes-busqueda'] })
+      }
     },
     onError: (err) => {
       setError(err.response?.data?.mensaje || 'Error al procesar la venta')
@@ -172,6 +227,7 @@ export default function Pos() {
       setError('Agrega al menos un producto')
       return
     }
+    if (faltaClienteParaCredito) return
     if (metodoPago === 'EFECTIVO' && montoEfectivo && Number(montoEfectivo) < subtotal) {
       setError(`Faltan ${formatCOP(subtotal - Number(montoEfectivo))} para completar el pago`)
       return
@@ -303,8 +359,8 @@ export default function Pos() {
       </div>
 
       {/* Columna derecha: carrito */}
-      <div className="w-full lg:w-96 bg-white dark:bg-slate-800 border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-slate-700 flex flex-col lg:h-screen lg:overflow-hidden">
-        <div className="p-4 border-t border-gray-200 dark:border-slate-700 space-y-3 lg:overflow-y-auto">
+      <div className="w-full lg:w-96 bg-white dark:bg-slate-800 border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-slate-700 flex flex-col lg:grid lg:grid-rows-[auto_minmax(0,1fr)_minmax(0,2fr)_auto] lg:overflow-hidden">
+        <div className="p-4">
           <div className="flex items-center gap-2">
             <ShoppingCart size={18} className="text-muted" />
             <h2 className="font-semibold text-heading text-lg">Carrito</h2>
@@ -319,7 +375,7 @@ export default function Pos() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-80 lg:max-h-none">
+        <div className="min-h-0 overflow-y-auto px-4 pb-4 space-y-2 max-h-80 lg:max-h-none">
           {carrito.length === 0 ? (
             <div className="text-center py-12">
               <ShoppingCart size={32} className="text-gray-300 dark:text-slate-600 mx-auto mb-2" />
@@ -360,7 +416,7 @@ export default function Pos() {
           )}
         </div>
 
-        <div className="p-4 border-t border-gray-200 dark:border-slate-700 space-y-3 overflow-y-auto">
+        <div className="min-h-0 p-4 border-t border-gray-200 dark:border-slate-700 space-y-3 lg:overflow-y-auto">
           {/* Búsqueda cliente */}
           <div>
             <label className="block text-xs font-medium text-muted mb-1">
@@ -378,8 +434,23 @@ export default function Pos() {
                 disabled={!!clienteEncontrado}
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 dark:disabled:bg-slate-800"
               />
-              {clientesSugeridos.length > 0 && !clienteEncontrado && (
-                <div className="absolute bottom-full mb-1 left-0 right-0 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-lg z-10 max-h-40 overflow-y-auto">
+              {mostrarBusquedaCliente && (esperandoTerminoCliente || buscandoClientes) && (
+                <p role="status" className="mt-1 text-xs text-muted">Buscando clientes…</p>
+              )}
+              {mostrarBusquedaCliente && !esperandoTerminoCliente && !buscandoClientes && errorBusquedaCliente && (
+                <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  No se pudo buscar clientes.{' '}
+                  <button type="button" className="underline" onClick={() => reintentarBusquedaCliente()}>
+                    Reintentar
+                  </button>
+                </p>
+              )}
+              {mostrarBusquedaCliente && !esperandoTerminoCliente && !buscandoClientes
+                && !errorBusquedaCliente && clientesSugeridos.length === 0 && (
+                <p role="status" className="mt-1 text-xs text-muted">No se encontraron clientes.</p>
+              )}
+              {mostrarBusquedaCliente && !esperandoTerminoCliente && !errorBusquedaCliente && clientesSugeridos.length > 0 && (
+                <div className="mt-1 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg max-h-40 overflow-y-auto">
                   {clientesSugeridos.map((c) => (
                     <button
                       key={c.id}
@@ -452,11 +523,10 @@ export default function Pos() {
           {metodoPago === 'EFECTIVO' && (
             <div>
               <label className="block text-xs font-medium text-muted mb-1">Monto recibido</label>
-              <input
-                type="number"
+              <CampoMonto
                 placeholder={String(subtotal)}
                 value={montoEfectivo}
-                onChange={(e) => setMontoEfectivo(e.target.value)}
+                onChange={setMontoEfectivo}
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -492,22 +562,28 @@ export default function Pos() {
               <p className="text-xs font-medium text-muted">Desglose del pago</p>
               <div>
                 <label className="block text-xs text-muted mb-1">Efectivo</label>
-                <input type="number" placeholder="0" value={montoEfectivo}
-                  onChange={(e) => setMontoEfectivo(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoEfectivo}
+                  onChange={setMontoEfectivo}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div>
                 <label className="block text-xs text-muted mb-1">Transferencia</label>
-                <input type="number" placeholder="0" value={montoTransferencia}
-                  onChange={(e) => setMontoTransferencia(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoTransferencia}
+                  onChange={setMontoTransferencia}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div>
                 <label className="block text-xs text-muted mb-1">Crédito</label>
-                <input type="number" placeholder="0" value={montoCredito}
-                  onChange={(e) => setMontoCredito(e.target.value)}
+                <CampoMonto
+                  placeholder="0"
+                  value={montoCredito}
+                  onChange={setMontoCredito}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -524,7 +600,9 @@ export default function Pos() {
             </div>
           )}
 
-          {/* Total — destacado como el display de una caja registradora */}
+        </div>
+
+        <div className="p-4 border-t border-gray-200 dark:border-slate-700 space-y-3">
           <div className="flex justify-between items-center py-3 px-3 rounded-lg bg-gray-50 dark:bg-slate-900/40 border border-gray-100 dark:border-slate-700">
             <span className="text-muted font-medium">Total</span>
             <span className="text-2xl font-bold text-heading">{formatCOP(subtotal)}</span>
@@ -534,11 +612,17 @@ export default function Pos() {
             <p className="text-red-500 dark:text-red-400 text-xs bg-red-50 dark:bg-red-500/10 px-3 py-2 rounded-lg">{error}</p>
           )}
 
+          {faltaClienteParaCredito && (
+            <p className="text-amber-700 dark:text-amber-300 text-xs">
+              Selecciona un cliente para registrar el monto a crédito.
+            </p>
+          )}
           <button
             onClick={handleCobrar}
             disabled={
               isPending ||
               carrito.length === 0 ||
+              faltaClienteParaCredito ||
               (metodoPago === 'EFECTIVO' && montoEfectivo && Number(montoEfectivo) < subtotal) ||
               (metodoPago === 'MIXTO' && totalMixto > 0 && totalMixto < subtotal)
             }

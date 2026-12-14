@@ -208,7 +208,9 @@ export default function Taller() {
           ot={otDetalle}
           onClose={() => setOtDetalle(null)}
           onCambioEstado={() => {
-            queryClient.invalidateQueries(['ordenes'])
+            queryClient.invalidateQueries({ queryKey: ['ordenes'] })
+            queryClient.invalidateQueries({ queryKey: ['ordenes-busqueda'] })
+            queryClient.invalidateQueries({ queryKey: ['dashboard-mecanico'] })
             setOtDetalle(null)
           }}
         />

@@ -5,7 +5,8 @@ import {
   getReporteTaller, getProductosSinMovimiento
 } from '../../api/reportes'
 import { getClientes } from '../../api/clientes'
-import { formatCOP, formatFecha, formatFechaCorta } from '../../utils/formato'
+import { getUsuarios } from '../../api/usuarios'
+import { formatCOP, formatFechaCorta } from '../../utils/formato'
 import { jsPDF } from 'jspdf'
 import * as XLSX from 'xlsx'
 import {
@@ -13,38 +14,71 @@ import {
   FileSpreadsheet, CreditCard, Wrench, AlertTriangle
 } from 'lucide-react'
 import { NOMBRE_NEGOCIO } from '../../utils/marca'
+import ReporteMovimientosCaja from './ReporteMovimientosCaja'
 
 const fmt = (n) => new Intl.NumberFormat('es-CO', {
   style: 'currency', currency: 'COP', minimumFractionDigits: 0
 }).format(n || 0)
 
+const FORMATO_FECHA_CO = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' })
+const FECHA_VENTA_CO = new Intl.DateTimeFormat('es-CO', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bogota',
+})
+const METODOS_PAGO = {
+  EFECTIVO: 'Efectivo', TRANSFERENCIA: 'Transferencia', CREDITO: 'Crédito', PUNTOS: 'Puntos', MIXTO: 'Mixto',
+}
+const CLASE_FILTRO = 'px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'
+
+function filasVentas(ventas) {
+  return ventas.map((venta) => [
+    venta.numeroVenta || `#${venta.id}`,
+    FECHA_VENTA_CO.format(new Date(venta.fecha)),
+    venta.nombreVendedor || 'Sin vendedor',
+    venta.nombreCliente || 'Ocasional',
+    METODOS_PAGO[venta.metodoPago] || venta.metodoPago,
+    venta.cantidadItems,
+    venta.totalCop,
+  ])
+}
+
+const COLUMNAS_VENTAS = ['Venta', 'Fecha (Colombia)', 'Vendedor', 'Cliente', 'Método de pago', 'Ítems', 'Total (COP)']
+
+function excelVentas(ventas, { desde, hasta }, totalVendido) {
+  const hoja = XLSX.utils.aoa_to_sheet([
+    COLUMNAS_VENTAS,
+    ...filasVentas(ventas),
+    [`Total de ${ventas.length} ventas`, null, null, null, null, null, totalVendido],
+  ])
+  hoja['!cols'] = [22, 25, 28, 28, 19, 10, 16].map((wch) => ({ wch }))
+  const libro = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(libro, hoja, 'Ventas')
+  XLSX.writeFile(libro, `ventas-${desde}-${hasta}.xlsx`)
+}
+
 function pdfVentas(ventas, desde, hasta) {
-  const doc = new jsPDF()
+  const doc = new jsPDF({ orientation: 'landscape' })
   doc.setFontSize(16); doc.setFont('helvetica', 'bold')
   doc.text(`${NOMBRE_NEGOCIO} — Reporte de Ventas`, 14, 20)
   doc.setFontSize(10); doc.setFont('helvetica', 'normal')
   doc.text(`Periodo: ${desde} al ${hasta}`, 14, 28)
   doc.text(`Total ventas: ${ventas.length}`, 14, 35)
   const total = ventas.reduce((s, v) => s + (v.totalCop || 0), 0)
-  doc.text(`Total ingresos: ${fmt(total)}`, 14, 42)
-  doc.line(14, 46, 196, 46)
+  doc.text(`Total vendido: ${fmt(total)}`, 14, 42)
+  doc.line(14, 46, 283, 46)
   let y = 54
   doc.setFont('helvetica', 'bold'); doc.setFillColor(240, 240, 240)
-  doc.rect(14, y - 5, 182, 7, 'F')
-  doc.text('Cliente', 16, y); doc.text('Metodo', 80, y)
-  doc.text('Items', 120, y); doc.text('Total', 145, y); doc.text('Fecha', 170, y)
+  doc.rect(14, y - 5, 269, 7, 'F')
+  const posiciones = [16, 48, 95, 150, 205, 244, 260]
+  COLUMNAS_VENTAS.forEach((columna, i) => doc.text(columna, posiciones[i], y))
   y += 5; doc.setFont('helvetica', 'normal')
-  ventas.forEach((v) => {
-    if (y > 270) { doc.addPage(); y = 20 }
-    doc.text((v.nombreCliente || 'Ocasional').substring(0, 25), 16, y)
-    doc.text(v.metodoPago || '', 80, y)
-    doc.text(String(v.cantidadItems || 0), 120, y)
-    doc.text(fmt(v.totalCop), 140, y)
-    doc.text(v.fecha ? new Date(v.fecha).toLocaleDateString('es-CO') : '', 170, y)
+  filasVentas(ventas).forEach(([venta, fecha, vendedor, cliente, metodo, items, totalVenta]) => {
+    if (y > 186) { doc.addPage(); y = 20 }
+    ;[venta.slice(0, 16), fecha, vendedor.slice(0, 26), cliente.slice(0, 26), metodo, String(items), fmt(totalVenta)]
+      .forEach((valor, i) => doc.text(valor, posiciones[i], y))
     y += 7
   })
   doc.setFontSize(8); doc.setTextColor(150, 150, 150)
-  doc.text(`Generado por ${NOMBRE_NEGOCIO} — ` + new Date().toLocaleDateString('es-CO'), 14, 290)
+  doc.text(`Generado por ${NOMBRE_NEGOCIO} — ` + new Date().toLocaleDateString('es-CO'), 14, 202)
   doc.setTextColor(0, 0, 0)
   doc.save(`ventas-${desde}-${hasta}.pdf`)
 }
@@ -227,16 +261,37 @@ function pdfSinMovimiento(productos, dias) {
 
 export default function Reportes() {
   const [tab, setTab] = useState('ventas')
-  const [desde, setDesde] = useState(new Date(new Date().setDate(1)).toISOString().split('T')[0])
-  const [hasta, setHasta] = useState(new Date().toISOString().split('T')[0])
-  const [buscar, setBuscar] = useState(0)
+  const hoy = FORMATO_FECHA_CO.format(new Date())
+  const [desde, setDesde] = useState(hoy.slice(0, 8) + '01')
+  const [hasta, setHasta] = useState(hoy)
+  const [vendedorId, setVendedorId] = useState('')
+  const [metodoPago, setMetodoPago] = useState('')
+  const [filtros, setFiltros] = useState(null)
   const [diasSinMovimiento, setDiasSinMovimiento] = useState(30)
 
-  const { data: ventasData, isLoading: cargandoVentas } = useQuery({
-    queryKey: ['reporte-ventas', desde, hasta, buscar],
-    queryFn: () => getReporteVentas(desde, hasta).then((r) => r.data.datos),
-    enabled: Boolean(buscar > 0),
+  const { data: ventasData, isFetching: cargandoVentas, isError: errorVentas, refetch: actualizarVentas } = useQuery({
+    queryKey: ['reporte-ventas', filtros],
+    queryFn: ({ signal }) => getReporteVentas(filtros, signal).then((r) => r.data.datos),
+    enabled: tab === 'ventas' && Boolean(filtros),
   })
+  const { data: usuarios, isError: errorVendedores } = useQuery({
+    queryKey: ['usuarios'],
+    queryFn: () => getUsuarios().then((r) => r.data.datos),
+    enabled: tab === 'ventas',
+  })
+  const vendedores = (usuarios || []).filter((usuario) => ['DUENO', 'CAJERA'].includes(usuario.rol))
+  const rangoValido = Boolean(desde && hasta && desde <= hasta)
+  const filtrosPendientes = !filtros || desde !== filtros.desde || hasta !== filtros.hasta
+    || vendedorId !== (filtros.vendedorId ?? '') || metodoPago !== (filtros.metodoPago ?? '')
+
+  function generarVentas(e) {
+    e.preventDefault()
+    if (filtrosPendientes) {
+      setFiltros({ desde, hasta, vendedorId: vendedorId || undefined, metodoPago: metodoPago || undefined })
+    } else {
+      actualizarVentas()
+    }
+  }
 
   const { data: inventarioData } = useQuery({
     queryKey: ['reporte-inventario'],
@@ -269,6 +324,8 @@ export default function Reportes() {
   })
 
   const ventas = ventasData?.content || ventasData || []
+  const totalVendido = ventas.reduce((suma, venta) => suma + (venta.totalCop || 0), 0)
+  const mostrarVentas = filtros && !filtrosPendientes && !cargandoVentas && !errorVentas
   const inventario = inventarioData || []
   const listaPrecios = listaPreciosData || []
   const clientesCredito = (clientesData || []).filter((c) => c.creditoHabilitado && c.saldoCreditoCop > 0)
@@ -294,6 +351,7 @@ export default function Reportes() {
 
   const TABS = [
     { key: 'ventas', label: 'Ventas', icon: DollarSign },
+    { key: 'caja', label: 'Movimientos de caja', icon: FileSpreadsheet },
     { key: 'inventario', label: 'Inventario', icon: Package },
     { key: 'precios', label: 'Lista de precios', icon: BarChart3 },
     { key: 'creditos', label: 'Créditos', icon: CreditCard },
@@ -322,30 +380,55 @@ export default function Reportes() {
       {/* Tab ventas */}
       {tab === 'ventas' && (
         <div className="card space-y-4">
-          <div className="flex items-end gap-3 flex-wrap">
+          <form onSubmit={generarVentas} className="flex items-end gap-3 flex-wrap">
             <div>
-              <label className="block text-xs font-medium text-muted mb-1">Desde</label>
-              <input type="date" value={desde} onChange={(e) => { setDesde(e.target.value); setBuscar(0) }}
-                className="px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label htmlFor="ventas-desde" className="block text-xs font-medium text-muted mb-1">Desde</label>
+              <input id="ventas-desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)}
+                required className={CLASE_FILTRO} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted mb-1">Hasta</label>
-              <input type="date" value={hasta} onChange={(e) => { setHasta(e.target.value); setBuscar(0) }}
-                className="px-3 py-2 bg-white dark:bg-slate-900/50 border border-gray-300 dark:border-slate-600 text-heading rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label htmlFor="ventas-hasta" className="block text-xs font-medium text-muted mb-1">Hasta</label>
+              <input id="ventas-hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)}
+                required className={CLASE_FILTRO} />
             </div>
-            <button onClick={() => setBuscar((n) => n + 1)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">
+            <div>
+              <label htmlFor="ventas-vendedor" className="block text-xs font-medium text-muted mb-1">Vendedor</label>
+              <select id="ventas-vendedor" value={vendedorId} onChange={(e) => setVendedorId(e.target.value)} className={CLASE_FILTRO}>
+                <option value="">Todos los vendedores</option>
+                {vendedores.map((usuario) => (
+                  <option key={usuario.id} value={usuario.id}>{usuario.nombreCompleto}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ventas-metodo" className="block text-xs font-medium text-muted mb-1">Método de pago</label>
+              <select id="ventas-metodo" value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)} className={CLASE_FILTRO}>
+                <option value="">Todos los métodos</option>
+                {Object.entries(METODOS_PAGO).map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+              </select>
+            </div>
+            <button type="submit" disabled={!rangoValido || cargandoVentas}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">
               <Search size={14} /> Generar
             </button>
-            {ventas.length > 0 && (
-              <button onClick={() => pdfVentas(ventas, desde, hasta)}
+            {mostrarVentas && ventas.length > 0 && (
+              <button type="button" onClick={() => pdfVentas(ventas, filtros.desde, filtros.hasta)}
                 className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 text-heading hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium">
                 <Download size={14} /> PDF
               </button>
             )}
-          </div>
+            {mostrarVentas && ventas.length > 0 && (
+              <button type="button" onClick={() => excelVentas(ventas, filtros, totalVendido)}
+                className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 text-heading hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium">
+                <FileSpreadsheet size={14} /> Excel
+              </button>
+            )}
+          </form>
+          {!rangoValido && <p role="alert" className="text-sm text-red-600 dark:text-red-400">Selecciona un rango de fechas válido.</p>}
+          {errorVendedores && <p role="alert" className="text-sm text-muted">No se pudo cargar la lista de vendedores.</p>}
+          {errorVentas && !filtrosPendientes && <p role="alert" className="text-sm text-red-600 dark:text-red-400">No se pudo generar el reporte de ventas.</p>}
           {cargandoVentas && <div className="flex justify-center py-8"><div className="w-6 h-6 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" /></div>}
-          {ventas.length > 0 && !cargandoVentas && (
+          {mostrarVentas && ventas.length > 0 && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-gray-50 dark:bg-slate-700/50 rounded-lg p-4 text-center">
@@ -353,33 +436,37 @@ export default function Reportes() {
                   <p className="text-2xl font-bold text-heading">{ventas.length}</p>
                 </div>
                 <div className="bg-green-50 dark:bg-green-500/10 rounded-lg p-4 text-center">
-                  <p className="text-xs text-muted mb-1">Ingresos</p>
-                  <p className="text-xl font-bold text-green-700 dark:text-green-400">{fmtCOP(ventas.reduce((s, v) => s + (v.totalCop || 0), 0))}</p>
+                  <p className="text-xs text-muted mb-1">Total vendido</p>
+                  <p className="text-xl font-bold text-green-700 dark:text-green-400">{fmtCOP(totalVendido)}</p>
                 </div>
                 <div className="bg-blue-50 dark:bg-blue-500/10 rounded-lg p-4 text-center">
                   <p className="text-xs text-muted mb-1">Ticket promedio</p>
-                  <p className="text-xl font-bold text-blue-700 dark:text-blue-400">{fmtCOP(ventas.reduce((s, v) => s + (v.totalCop || 0), 0) / ventas.length)}</p>
+                  <p className="text-xl font-bold text-blue-700 dark:text-blue-400">{fmtCOP(totalVendido / ventas.length)}</p>
                 </div>
               </div>
               <div className="overflow-x-auto max-h-[60vh]">
               <table className="w-full">
                 <thead className="bg-gray-50 dark:bg-slate-700/50 sticky top-0">
                   <tr>
+                    <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Venta</th>
+                    <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Fecha</th>
+                    <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Vendedor</th>
                     <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Cliente</th>
                     <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Método</th>
                     <th className="text-center text-xs font-semibold text-muted uppercase px-4 py-2">Items</th>
                     <th className="text-right text-xs font-semibold text-muted uppercase px-4 py-2">Total</th>
-                    <th className="text-left text-xs font-semibold text-muted uppercase px-4 py-2">Fecha</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-slate-700">
                   {ventas.map((v) => (
                     <tr key={v.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/40">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-heading">{v.numeroVenta || `#${v.id}`}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-muted">{FECHA_VENTA_CO.format(new Date(v.fecha))}</td>
+                      <td className="px-4 py-3 text-sm text-heading">{v.nombreVendedor || 'Sin vendedor'}</td>
                       <td className="px-4 py-3 text-sm text-heading">{v.nombreCliente || 'Ocasional'}</td>
-                      <td className="px-4 py-3 text-sm text-muted">{v.metodoPago}</td>
+                      <td className="px-4 py-3 text-sm text-muted">{METODOS_PAGO[v.metodoPago] || v.metodoPago}</td>
                       <td className="px-4 py-3 text-center text-sm text-heading">{v.cantidadItems}</td>
                       <td className="px-4 py-3 text-right text-sm font-medium text-heading">{fmtCOP(v.totalCop)}</td>
-                      <td className="px-4 py-3 text-sm text-muted">{formatFecha(v.fecha)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -387,11 +474,13 @@ export default function Reportes() {
               </div>
             </>
           )}
-          {buscar > 0 && !cargandoVentas && ventas.length === 0 && (
-            <p className="text-muted text-sm text-center py-8">Sin ventas en ese período</p>
+          {mostrarVentas && ventas.length === 0 && (
+            <p className="text-muted text-sm text-center py-8">No hay ventas con esos filtros.</p>
           )}
         </div>
       )}
+
+      {tab === 'caja' && <ReporteMovimientosCaja />}
 
       {/* Tab inventario */}
       {tab === 'inventario' && (

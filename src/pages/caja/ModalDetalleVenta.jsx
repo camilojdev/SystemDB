@@ -4,28 +4,33 @@ import { getVentaPorId, anularVenta } from '../../api/pos'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { X, Package, ShoppingCart, AlertTriangle } from 'lucide-react'
 import useAuthStore from '../../store/authStore'
+import DevolucionesVenta from './DevolucionesVenta'
 
 export default function ModalDetalleVenta({ ventaId, onClose }) {
   const queryClient = useQueryClient()
-  const usuario = useAuthStore((s) => s.usuario)
-  const esDueno = usuario?.rol === 'DUENO'
+  const nombreUsuario = useAuthStore((s) => s.usuario?.nombreUsuario)
+  const esDueno = useAuthStore((s) => s.usuario?.rol === 'DUENO')
 
   const [confirmandoAnulacion, setConfirmandoAnulacion] = useState(false)
   const [razon, setRazon] = useState('')
   const [error, setError] = useState('')
 
   const { data: venta, isLoading } = useQuery({
-    queryKey: ['venta-detalle', ventaId],
+    queryKey: ['venta-detalle', ventaId, nombreUsuario],
     queryFn: () => getVentaPorId(ventaId).then((r) => r.data.datos),
+    staleTime: 0,
   })
+
+  const actualizarDatos = () => Promise.all([
+    ['venta-detalle', ventaId], ['caja-actual'], ['historial-caja'], ['sesiones-abiertas'],
+    ['reporte-ventas'], ['sesion-detalle'], ['credito'], ['clientes'], ['clientes-busqueda'],
+    ['productos'], ['productos-busqueda'], ['dashboard'], ['mis-ventas-hoy'],
+  ].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
 
   const { mutate: anular, isPending: anulando } = useMutation({
     mutationFn: () => anularVenta(ventaId, razon),
     onSuccess: () => {
-      queryClient.invalidateQueries(['venta-detalle', ventaId])
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['reporte-ventas'])
+      actualizarDatos()
       setConfirmandoAnulacion(false)
       setRazon('')
       setError('')
@@ -154,8 +159,12 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
                 )}
               </div>
 
-              {/* Botón anular — solo dueño y solo si está completada */}
-              {esDueno && venta.estado === 'COMPLETADA' && !confirmandoAnulacion && (
+              {esDueno && venta.metodoPago === 'EFECTIVO' && venta.estado === 'COMPLETADA'
+                && !confirmandoAnulacion && (
+                <DevolucionesVenta ventaId={ventaId} nombreUsuario={nombreUsuario} onDevolucion={actualizarDatos} />
+              )}
+
+              {venta.puedeAnular && !confirmandoAnulacion && (
                 <button
                   onClick={() => setConfirmandoAnulacion(true)}
                   className="w-full py-2 border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition-colors"

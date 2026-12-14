@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import useAuthStore from '../../store/authStore'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 import { obtenerConfiguracionNegocio } from '../../api/configuracionNegocio'
 import {
   LayoutDashboard,
@@ -56,7 +56,8 @@ const NOMBRE_NEGOCIO_POR_DEFECTO = 'Almacén y Servicios Eléctricos DB'
 export default function Sidebar({ abierto = false, onCerrar = () => {} }) {
   const { usuario, logout } = useAuthStore()
   const navigate = useNavigate()
-  const cajaAbierta = useCajaStore((state) => state.cajaAbierta)
+  const { data: caja } = useCajaActual()
+  const cajaAbierta = caja?.estaAbierta === true
 
   const { data: negocio } = useQuery({
     queryKey: ['configuracion-negocio'],

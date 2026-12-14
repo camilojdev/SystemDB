@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getCajaActual, abrirCaja, cerrarCaja, registrarGasto, getSesionesAbiertas, getHistorialCaja } from '../../api/caja'
+import { abrirCaja, cerrarCaja, registrarGasto, getSesionesAbiertas, getHistorialCaja } from '../../api/caja'
 import { getUsuarios } from '../../api/usuarios'
 import { formatCOP, formatFecha } from '../../utils/formato'
 import { DollarSign, BarChart3, Lock, Download, Eye, Unlock, TrendingUp, TrendingDown, AlertTriangle, Users } from 'lucide-react'
-import useCajaStore from '../../store/cajaStore'
+import { useCajaActual } from '../../hooks/useCajaActual'
 import useAuthStore from '../../store/authStore'
 import ModalDetalleSesion from './ModalDetalleSesion'
 import ModalDetalleVenta from './ModalDetalleVenta'
@@ -39,7 +39,7 @@ function generarCierrePDF(sesion) {
     ['Total ventas', fmt(sesion.totalVentasCop)],
     ['Abonos crédito', fmt(sesion.totalAbonosCreditoCop)],
     ['Total gastos', fmt(sesion.totalGastosCop)],
-    ['Saldo esperado', fmt(sesion.saldoEsperadoCop)],
+    ['Efectivo esperado', fmt(sesion.saldoEsperadoCop)],
   ]
   filas.forEach(([label, valor]) => {
     doc.text(label + ':', 14, y)
@@ -69,7 +69,7 @@ function generarCierrePDF(sesion) {
   doc.setFont('helvetica', 'normal')
   doc.text('Efectivo contado:', 14, y)
   doc.text(fmt(sesion.saldoFinalCop), 120, y); y += 7
-  doc.text('Saldo esperado:', 14, y)
+  doc.text('Efectivo esperado:', 14, y)
   doc.text(fmt(sesion.saldoEsperadoCop), 120, y); y += 7
 
   const diferencia = sesion.diferenciaCop || 0
@@ -194,18 +194,7 @@ export default function Caja() {
   const [paginaHistorial, setPaginaHistorial] = useState(0)
   const [sesionDetalle, setSesionDetalle] = useState(null)
 
-  const setCajaAbierta = useCajaStore((s) => s.setCajaAbierta)
-
-  const { data: cajaData, isLoading } = useQuery({
-    queryKey: ['caja-actual'],
-    queryFn: () => getCajaActual().then((r) => {
-      const datos = r.data.datos
-      setCajaAbierta(datos?.estaAbierta || false, datos?.id)
-      return datos
-    }),
-    retry: false,
-    onError: () => setCajaAbierta(false),
-  })
+  const { data: cajaData, isLoading } = useCajaActual()
 
   const { data: historialData, isLoading: cargandoHistorial } = useQuery({
     queryKey: ['historial-caja', paginaHistorial, filtroCajeraId, filtroDesde, filtroHasta],
@@ -237,11 +226,10 @@ export default function Caja() {
 
   const { mutate: abrir, isPending: abriendo } = useMutation({
     mutationFn: abrirCaja,
-    onSuccess: (res) => {
-      setCajaAbierta(true, res.data.datos?.id)
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['dashboard'])
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setSaldoApertura('')
       setCajeraId('')
       setError('')
@@ -253,11 +241,10 @@ export default function Caja() {
   const { mutate: cerrarPropia, isPending: cerrandoPropia } = useMutation({
     mutationFn: cerrarCaja,
     onSuccess: () => {
-      setCajaAbierta(false)
-      queryClient.invalidateQueries(['caja-actual'])
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['dashboard'])
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setSaldoCierrePropia('')
       setNotasCierrePropia('')
       setError('')
@@ -270,10 +257,10 @@ export default function Caja() {
   const { mutate: cerrarOtra, isPending: cerrandoOtra } = useMutation({
     mutationFn: cerrarCaja,
     onSuccess: () => {
-      queryClient.invalidateQueries(['sesiones-abiertas'])
-      queryClient.invalidateQueries(['historial-caja'])
-      queryClient.invalidateQueries(['dashboard'])
-      queryClient.invalidateQueries(['caja-actual'])
+      queryClient.invalidateQueries({ queryKey: ['sesiones-abiertas'] })
+      queryClient.invalidateQueries({ queryKey: ['historial-caja'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
       setSesionCierreId('')
       setSaldoCierre('')
       setNotasCierre('')
@@ -285,7 +272,7 @@ export default function Caja() {
   const { mutate: gasto, isPending: guardandoGasto } = useMutation({
     mutationFn: registrarGasto,
     onSuccess: () => {
-      queryClient.invalidateQueries(['caja-actual'])
+      queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
       setMontoGasto('')
       setDescGasto('')
       setError('')
@@ -377,7 +364,14 @@ export default function Caja() {
               <div key={s.id} className="bg-gray-50 dark:bg-slate-700/50 rounded-lg p-4 space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="font-medium text-heading">{s.cajera}</p>
-                  <span className="text-sm text-muted">Desde {formatFecha(s.abiertaEn)}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted">Desde {formatFecha(s.abiertaEn)}</span>
+                    <button type="button" onClick={() => setSesionDetalle(s.id)}
+                      className="p-1.5 text-muted hover:text-blue-600 dark:hover:text-blue-400 rounded-lg"
+                      aria-label={`Ver detalle de la caja de ${s.cajera}`}>
+                      <Eye size={15} />
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-sm">
                   <div>
@@ -389,7 +383,7 @@ export default function Caja() {
                     <p className="font-semibold text-red-600 dark:text-red-400">{formatCOP(s.totalGastosCop)}</p>
                   </div>
                   <div>
-                    <p className="text-muted">Saldo esperado</p>
+                    <p className="text-muted">Efectivo esperado</p>
                     <p className="font-semibold text-blue-600 dark:text-blue-400">{formatCOP(s.saldoEsperadoCop)}</p>
                   </div>
                 </div>
@@ -473,7 +467,7 @@ export default function Caja() {
                 <option value="">Seleccionar cajera</option>
                 {sesionesAbiertas.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.cajera} — Saldo esperado: {formatCOP(s.saldoEsperadoCop)}
+                    {s.cajera} — Efectivo esperado: {formatCOP(s.saldoEsperadoCop)}
                   </option>
                 ))}
               </select>
@@ -508,7 +502,7 @@ export default function Caja() {
               { label: 'Saldo inicial', valor: sesion.saldoInicialCop, color: 'text-heading' },
               { label: 'Total ventas', valor: sesion.totalVentasCop, color: 'text-green-600 dark:text-green-400' },
               { label: 'Gastos', valor: sesion.totalGastosCop, color: 'text-red-600 dark:text-red-400' },
-              { label: 'Saldo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
+              { label: 'Efectivo esperado', valor: sesion.saldoEsperadoCop, color: 'text-blue-600 dark:text-blue-400' },
             ].map((m) => (
               <div key={m.label} className="card !p-3 sm:!p-4">
                 <p className="text-sm text-muted mb-1">{m.label}</p>
@@ -737,15 +731,15 @@ export default function Caja() {
                   </button>
                 </div>
               )}
-              {sesionDetalle && (
-                <ModalDetalleSesion
-                  sesionId={sesionDetalle}
-                  onClose={() => setSesionDetalle(null)}
-                />
-              )}
             </>
           )}
         </div>
+      )}
+      {sesionDetalle && (
+        <ModalDetalleSesion
+          sesionId={sesionDetalle}
+          onClose={() => setSesionDetalle(null)}
+        />
       )}
     </div>
   )

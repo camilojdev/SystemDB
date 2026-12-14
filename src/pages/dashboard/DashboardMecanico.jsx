@@ -57,7 +57,7 @@ export default function DashboardMecanico() {
         <h2 className="text-sm font-semibold text-muted uppercase tracking-wider mb-3">
           Estado actual
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           <Tarjeta
             titulo="OTs activas"
             valor={data.otsActivasHoy}
@@ -71,6 +71,12 @@ export default function DashboardMecanico() {
             subtitulo="en proceso"
             icono={Wrench}
             color="bg-yellow-500"
+          />
+          <Tarjeta
+            titulo="Esperando repuesto"
+            valor={data.otsEsperandoRepuesto ?? 0}
+            icono={Clock}
+            color="bg-orange-500"
           />
           <Tarjeta
             titulo="Listas"
