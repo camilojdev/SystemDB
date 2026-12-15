@@ -1,11 +1,11 @@
 import { useId, useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getProductos, buscarProductos } from '../../api/inventario'
 import { buscarClientes } from '../../api/clientes'
 import { crearVenta, descargarFacturaPdf } from '../../api/pos'
 import { formatCOP } from '../../utils/formato'
 import { Search, Plus, Minus, Trash2, ShoppingCart, X, Package, Download, DollarSign, Banknote, Landmark, CreditCard, Layers } from 'lucide-react'
 import { useDebounce } from '../../hooks/useDebounce'
+import { useCatalogoProductos } from '../../hooks/useCatalogoProductos'
 import {useNavigate } from 'react-router-dom'
 import { useCajaActual } from '../../hooks/useCajaActual'
 import useAuthStore from '../../store/authStore'
@@ -73,7 +73,7 @@ export default function Pos() {
   const [descargandoFactura, setDescargandoFactura] = useState(false)
 
   const [busqueda, setBusqueda] = useState('')
-  const debouncedBusqueda = useDebounce(busqueda, 400)
+  const [paginaProductos, setPaginaProductos] = useState(0)
 
   const [carrito, setCarrito] = useState([])
 
@@ -90,16 +90,15 @@ export default function Pos() {
   const [mensajeExito, setMensajeExito] = useState(null)
   const [error, setError] = useState('')
 
-  const { data: productosData } = useQuery({
-    queryKey: debouncedBusqueda.length >= 2
-      ? ['productos-busqueda', debouncedBusqueda]
-      : ['productos', 0],
-    queryFn: () =>
-      debouncedBusqueda.length >= 2
-        ? buscarProductos(debouncedBusqueda).then((r) => r.data.datos)
-        : getProductos(0, 50).then((r) => r.data.datos.content),
+  const {
+    data: productosData, isLoading: cargandoProductos, isFetching: consultandoProductos,
+    isError: errorProductos, refetch: reintentarProductos, esperandoBusqueda,
+  } = useCatalogoProductos({
+    busqueda, pagina: paginaProductos, habilitado: cajaAbierta,
   })
-  const productos = productosData || []
+  const productos = productosData?.content || []
+  const totalPaginasProductos = productosData?.totalPages || 1
+  const paginaVisible = productosData?.number ?? paginaProductos
 
   const mostrarBusquedaCliente = terminoCliente.length >= 2 && !clienteEncontrado
   const esperandoTerminoCliente = terminoCliente !== debouncedCliente
@@ -138,7 +137,8 @@ export default function Pos() {
       setMontoTransferencia('')
       setMontoCredito('')
       setError('')
-      queryClient.invalidateQueries(['productos'])
+      queryClient.invalidateQueries({ queryKey: ['productos'] })
+      queryClient.invalidateQueries({ queryKey: ['productos-busqueda'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['mis-ventas-hoy'] })
       queryClient.invalidateQueries({ queryKey: ['caja-actual'] })
@@ -312,14 +312,23 @@ export default function Pos() {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
           <input
             type="text"
-            placeholder="Buscar producto por nombre o código..."
+            placeholder="Buscar por nombre, código o número interno..."
             value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            onChange={(e) => { setBusqueda(e.target.value); setPaginaProductos(0) }}
             className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 text-heading placeholder-gray-400 dark:placeholder-slate-500 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
 
-        {productos.length === 0 ? (
+        {esperandoBusqueda || cargandoProductos ? (
+          <p role="status" className="py-12 text-center text-sm text-muted">Cargando productos…</p>
+        ) : errorProductos ? (
+          <div role="alert" className="space-y-2 py-12 text-center text-sm text-heading">
+            <p>No se pudieron cargar los productos.</p>
+            <button type="button" onClick={() => reintentarProductos()} className="font-medium text-blue-600 underline dark:text-blue-400">
+              Reintentar
+            </button>
+          </div>
+        ) : productos.length === 0 ? (
           <div className="text-center py-16">
             <Package size={40} className="text-gray-300 dark:text-slate-600 mx-auto mb-3" />
             <p className="text-muted">No se encontraron productos</p>
@@ -355,6 +364,24 @@ export default function Pos() {
               )
             })}
           </div>
+        )}
+        {!esperandoBusqueda && !errorProductos && (totalPaginasProductos > 1 || paginaProductos > 0) && (
+          <nav aria-label="Páginas de productos" className="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm">
+            <button type="button" disabled={consultandoProductos || paginaProductos === 0}
+              onClick={() => setPaginaProductos((actual) => actual - 1)}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-heading disabled:opacity-40 dark:border-slate-600">
+              Anterior
+            </button>
+            <span className="text-muted">
+              {consultandoProductos && paginaVisible !== paginaProductos
+                ? 'Cargando página…' : `Página ${Math.min(paginaVisible + 1, totalPaginasProductos)} de ${totalPaginasProductos}`}
+            </span>
+            <button type="button" disabled={consultandoProductos || paginaProductos >= totalPaginasProductos - 1}
+              onClick={() => setPaginaProductos((actual) => actual + 1)}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-heading disabled:opacity-40 dark:border-slate-600">
+              Siguiente
+            </button>
+          </nav>
         )}
       </div>
 

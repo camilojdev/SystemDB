@@ -1,7 +1,10 @@
 import api from './axios'
 
-export const getProductos = (pagina = 0, tamano = 20, incluirInactivos = false) =>
-  api.get(`/inventario/productos?page=${pagina}&size=${tamano}&incluirInactivos=${incluirInactivos}`)
+export const getProductos = (pagina = 0, tamano = 20, incluirInactivos = false, { termino, signal } = {}) =>
+  api.get('/inventario/productos', {
+    params: { page: pagina, size: tamano, incluirInactivos, q: termino },
+    signal,
+  })
 
 export const buscarProductos = (termino) =>
   api.get(`/inventario/productos/buscar?q=${termino}`)

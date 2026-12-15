@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getProductos, buscarProductos, eliminarProducto, reactivarProducto } from '../../api/inventario'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { eliminarProducto, reactivarProducto } from '../../api/inventario'
 import { formatCOP } from '../../utils/formato'
+import { useCatalogoProductos } from '../../hooks/useCatalogoProductos'
 import useAuthStore from '../../store/authStore'
 import { Search, Plus, Trash2, Edit2, AlertTriangle, BarChart3, Package, SlidersHorizontal, RotateCcw } from 'lucide-react'
 import ModalProducto from './ModalProducto'
@@ -39,32 +40,23 @@ export default function Inventario() {
   const [productoAjuste, setProductoAjuste] = useState(null)
   const [productoParaEtiquetas, setProductoParaEtiquetas] = useState(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: busqueda.length >= 2
-      ? ['productos-busqueda', busqueda]
-      : ['productos', pagina, mostrarInactivos],
-    queryFn: () =>
-      busqueda.length >= 2
-        ? buscarProductos(busqueda).then((r) => ({ content: r.data.datos, totalPages: 1 }))
-        : getProductos(pagina, 20, mostrarInactivos).then((r) => r.data.datos),
-    keepPreviousData: true,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchOnMount: true,
+  const { data, isLoading, isFetching, isError, refetch, esperandoBusqueda } = useCatalogoProductos({
+    busqueda, pagina, incluirInactivos: puedeGestionar && mostrarInactivos,
   })
 
   const { mutate: eliminar } = useMutation({
     mutationFn: eliminarProducto,
-    onSuccess: () => queryClient.invalidateQueries(['productos']),
+    onSuccess: () => refrescarProductos(),
   })
 
   const { mutate: reactivar } = useMutation({
     mutationFn: reactivarProducto,
-    onSuccess: () => queryClient.invalidateQueries(['productos']),
+    onSuccess: () => refrescarProductos(),
   })
 
   const productos = data?.content || []
   const totalPaginas = data?.totalPages || 1
+  const paginaVisible = data?.number ?? pagina
 
   const handleEditar = (producto) => { setProductoEditando(producto); setModalAbierto(true) }
   const handleNuevo = () => { setProductoEditando(null); setModalAbierto(true) }
@@ -112,11 +104,11 @@ export default function Inventario() {
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
-          <input type="text" placeholder="Buscar por nombre o código..."
+          <input type="text" placeholder="Buscar por nombre, código o número interno..."
             value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setPagina(0) }}
             className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 text-heading placeholder-gray-400 dark:placeholder-slate-500 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
-        {puedeGestionar && !busqueda && (
+        {puedeGestionar && (
           <label className="flex items-center gap-2 text-sm text-heading whitespace-nowrap cursor-pointer select-none">
             <input
               type="checkbox"
@@ -130,9 +122,16 @@ export default function Inventario() {
       </div>
 
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
-        {isLoading ? (
+        {esperandoBusqueda || isLoading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-6 h-6 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : isError ? (
+          <div role="alert" className="space-y-2 py-12 text-center text-sm text-heading">
+            <p>No se pudieron cargar los productos.</p>
+            <button type="button" onClick={() => refetch()} className="font-medium text-blue-600 underline dark:text-blue-400">
+              Reintentar
+            </button>
           </div>
         ) : productos.length === 0 ? (
           <div className="text-center py-16">
@@ -231,14 +230,16 @@ export default function Inventario() {
           </div>
         )}
       </div>
-      {!busqueda && totalPaginas > 1 && (
+      {!esperandoBusqueda && !isError && (totalPaginas > 1 || pagina > 0) && (
         <div className="flex items-center justify-center gap-2">
-          <button onClick={() => setPagina((p) => Math.max(0, p - 1))} disabled={pagina === 0}
+          <button onClick={() => setPagina((p) => Math.max(0, p - 1))} disabled={isFetching || pagina === 0}
             className="px-3 py-1.5 text-sm border border-gray-200 dark:border-slate-600 text-heading rounded-lg disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-slate-700">
             Anterior
           </button>
-          <span className="text-sm text-muted">Página {pagina + 1} de {totalPaginas}</span>
-          <button onClick={() => setPagina((p) => Math.min(totalPaginas - 1, p + 1))} disabled={pagina >= totalPaginas - 1}
+          <span className="text-sm text-muted">
+            {isFetching && paginaVisible !== pagina ? 'Cargando página…' : `Página ${Math.min(paginaVisible + 1, totalPaginas)} de ${totalPaginas}`}
+          </span>
+          <button onClick={() => setPagina((p) => Math.min(totalPaginas - 1, p + 1))} disabled={isFetching || pagina >= totalPaginas - 1}
             className="px-3 py-1.5 text-sm border border-gray-200 dark:border-slate-600 text-heading rounded-lg disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-slate-700">
             Siguiente
           </button>
