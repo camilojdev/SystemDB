@@ -64,12 +64,23 @@ function CampoMonto({ value, onChange, placeholder, className }) {
   )
 }
 
+function precioDelItem(item) {
+  return item.precioEditado === undefined || !precioValido(item.precioEditado)
+    ? item.precioListaCop : Number(item.precioEditado)
+}
+
+function precioValido(valor) {
+  return /^\d{1,12}$/.test(valor) && Number(valor) > 0
+}
+
 export default function Pos() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: caja, isLoading: cargandoCaja } = useCajaActual()
   const cajaAbierta = caja?.estaAbierta === true
   const usuario = useAuthStore((s) => s.usuario)
+  const puedeEditarPrecios = usuario?.rol === 'DUENO'
+    || (usuario?.rol === 'CAJERA' && usuario.permisos?.puedeEditarPreciosPos === true)
   const [descargandoFactura, setDescargandoFactura] = useState(false)
 
   const [busqueda, setBusqueda] = useState('')
@@ -114,10 +125,14 @@ export default function Pos() {
   })
 
   const subtotal = useMemo(
-    () => carrito.reduce((sum, item) => sum + item.precioUnitarioCop * item.cantidad, 0),
+    () => carrito.reduce((sum, item) => sum + Math.round(precioDelItem(item) * 100) * item.cantidad, 0) / 100,
     [carrito]
   )
 
+  const ajustesPendientes = carrito.some((item) => item.precioEditado !== undefined && (
+    !precioValido(item.precioEditado)
+    || (precioDelItem(item) !== item.precioListaCop && !item.motivoAjustePrecio?.trim())
+  ))
   const totalMixto = Number(montoEfectivo || 0) + Number(montoTransferencia || 0) + Number(montoCredito || 0)
   const faltaClienteParaCredito = !clienteEncontrado && (
     metodoPago === 'CREDITO' || (metodoPago === 'MIXTO' && Number(montoCredito) > 0)
@@ -167,12 +182,18 @@ export default function Pos() {
         {
           productoId: producto.id,
           nombre: producto.nombre,
-          precioUnitarioCop: producto.precioVentaDetal,
+          precioListaCop: Number(producto.precioVentaDetal),
           cantidad: 1,
           stockDisponible: producto.stockActual,
         },
       ]
     })
+  }
+
+  const actualizarAjuste = (productoId, ajuste) => {
+    setCarrito((prev) => prev.map((item) => (
+      item.productoId === productoId ? { ...item, ...ajuste } : item
+    )))
   }
 
   const cambiarCantidad = (productoId, delta) => {
@@ -227,13 +248,13 @@ export default function Pos() {
       setError('Agrega al menos un producto')
       return
     }
-    if (faltaClienteParaCredito) return
+    if (faltaClienteParaCredito || ajustesPendientes) return
     if (metodoPago === 'EFECTIVO' && montoEfectivo && Number(montoEfectivo) < subtotal) {
       setError(`Faltan ${formatCOP(subtotal - Number(montoEfectivo))} para completar el pago`)
       return
     }
-    if (metodoPago === 'MIXTO' && totalMixto < subtotal) {
-      setError(`Faltan ${formatCOP(subtotal - totalMixto)} para completar el pago`)
+    if (metodoPago === 'MIXTO' && totalMixto !== subtotal) {
+      setError('El desglose del pago mixto debe coincidir con el total')
       return
     }
 
@@ -251,7 +272,8 @@ export default function Pos() {
       items: carrito.map((i) => ({
         productoId: i.productoId,
         cantidad: i.cantidad,
-        precioUnitarioCop: i.precioUnitarioCop,
+        precioUnitarioCop: precioDelItem(i),
+        motivoAjustePrecio: i.motivoAjustePrecio?.trim(),
       })),
     })
   }
@@ -418,6 +440,46 @@ export default function Pos() {
                     <Trash2 size={14} className="text-gray-400 dark:text-slate-500 hover:text-red-500" />
                   </button>
                 </div>
+                {puedeEditarPrecios && (
+                  <div className="mb-3 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-muted">Precio de lista {formatCOP(item.precioListaCop)}</span>
+                      {item.precioEditado === undefined ? (
+                        <button type="button" className="text-blue-600 dark:text-blue-400"
+                          onClick={() => actualizarAjuste(item.productoId, { precioEditado: Number.isInteger(item.precioListaCop) ? String(item.precioListaCop) : '' })}>
+                          Editar precio
+                        </button>
+                      ) : (
+                        <button type="button" className="text-blue-600 dark:text-blue-400"
+                          onClick={() => actualizarAjuste(item.productoId, { precioEditado: undefined, motivoAjustePrecio: '' })}>
+                          Restablecer precio
+                        </button>
+                      )}
+                    </div>
+                    {item.precioEditado !== undefined && (
+                      <>
+                        <label className="block text-muted">
+                          Precio por unidad
+                          <input type="text" inputMode="numeric" value={item.precioEditado}
+                            aria-invalid={!precioValido(item.precioEditado)}
+                            onChange={(e) => actualizarAjuste(item.productoId, { precioEditado: e.target.value })}
+                            className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-heading dark:border-slate-600 dark:bg-slate-800" />
+                        </label>
+                        {!precioValido(item.precioEditado) && (
+                          <p className="text-red-600 dark:text-red-400">Escribe un precio mayor a cero en pesos enteros.</p>
+                        )}
+                        {precioDelItem(item) !== item.precioListaCop && (
+                          <label className="block text-muted">
+                            Motivo del ajuste (obligatorio)
+                            <input type="text" maxLength={200} value={item.motivoAjustePrecio || ''}
+                              onChange={(e) => actualizarAjuste(item.productoId, { motivoAjustePrecio: e.target.value })}
+                              className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-heading dark:border-slate-600 dark:bg-slate-800" />
+                          </label>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <button
@@ -435,7 +497,7 @@ export default function Pos() {
                     </button>
                   </div>
                   <span className="text-sm font-semibold text-heading">
-                    {formatCOP(item.precioUnitarioCop * item.cantidad)}
+                    {formatCOP(precioDelItem(item) * item.cantidad)}
                   </span>
                 </div>
               </div>
@@ -616,7 +678,7 @@ export default function Pos() {
               </div>
               {totalMixto > 0 && (
                 <div className={`flex justify-between text-xs px-2 py-1.5 rounded-lg ${
-                  totalMixto >= subtotal
+                  totalMixto === subtotal
                     ? 'bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-300'
                     : 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300'
                 }`}>
@@ -651,7 +713,8 @@ export default function Pos() {
               carrito.length === 0 ||
               faltaClienteParaCredito ||
               (metodoPago === 'EFECTIVO' && montoEfectivo && Number(montoEfectivo) < subtotal) ||
-              (metodoPago === 'MIXTO' && totalMixto > 0 && totalMixto < subtotal)
+              ajustesPendientes ||
+              (metodoPago === 'MIXTO' && totalMixto !== subtotal)
             }
             className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
