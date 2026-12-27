@@ -17,6 +17,7 @@ const ROLES = [
 
 const PERMISOS = [
   { key: 'puedeAplicarDescuento', label: 'Aplicar descuentos' },
+  { key: 'puedeEditarPreciosPos', label: 'Editar precios POS' },
   { key: 'puedeAnularVenta', label: 'Anular ventas' },
   { key: 'puedeCerrarCaja', label: 'Cerrar caja' },
   { key: 'puedeVerReportes', label: 'Ver reportes' },
@@ -67,6 +68,7 @@ export default function ModalUsuario({ usuario, onClose, onSuccess }) {
     contrasena: '',
     rol: usuario?.rol || 'CAJERA',
     puedeAplicarDescuento: usuario?.puedeAplicarDescuento || false,
+    puedeEditarPreciosPos: usuario?.puedeEditarPreciosPos ?? false,
     puedeAnularVenta: usuario?.puedeAnularVenta || false,
     puedeCerrarCaja: usuario?.puedeCerrarCaja || false,
     puedeVerReportes: usuario?.puedeVerReportes || false,
@@ -160,6 +162,7 @@ export default function ModalUsuario({ usuario, onClose, onSuccess }) {
       id: usuario.id,
       datos: {
         puedeAplicarDescuento: form.puedeAplicarDescuento,
+        puedeEditarPreciosPos: form.puedeEditarPreciosPos,
         puedeAnularVenta: form.puedeAnularVenta,
         puedeCerrarCaja: form.puedeCerrarCaja,
         puedeVerReportes: form.puedeVerReportes,

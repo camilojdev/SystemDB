@@ -126,7 +126,15 @@ export default function ModalDetalleVenta({ ventaId, onClose }) {
                           </div>
                         </td>
                         <td className="px-3 py-2 text-center text-sm text-heading">{item.cantidad}</td>
-                        <td className="px-3 py-2 text-right text-sm text-heading">{formatCOP(item.precioUnitarioCop)}</td>
+                        <td className="px-3 py-2 text-right text-sm text-heading">
+                          {formatCOP(item.precioUnitarioCop)}
+                          {item.motivoAjustePrecio && (
+                            <div className="text-xs text-muted break-words">
+                              <p>Lista {formatCOP(item.precioListaCop)}</p>
+                              <p>{item.motivoAjustePrecio}</p>
+                            </div>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right text-sm font-medium text-heading">{formatCOP(item.subtotalCop)}</td>
                       </tr>
                     ))}
